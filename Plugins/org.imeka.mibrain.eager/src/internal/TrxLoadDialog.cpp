@@ -130,15 +130,18 @@ TrxLoadDialog::TrxLoadDialog(const TrxFileInfo& info, QWidget* parent)
       this, [this] { UpdateButtons(); });
     form->addRow("Groups:", m_Groups);
 
-    m_KeepOthers = new QCheckBox("Keep the streamlines of the unchecked groups");
-    m_KeepOthers->setChecked(true); // Don't lose data by default
-    m_KeepOthers->setToolTip(
-      "Checked: the whole file is loaded and only the checked groups are "
-      "shown. The other groups stay in the Data Manager and can be shown "
-      "later (hide all the groups to show the whole tractogram).\n"
-      "Unchecked: only the streamlines of the checked groups are loaded "
-      "(faster, less memory). The others are lost.");
-    form->addRow(QString(), m_KeepOthers);
+    m_KeepUngrouped = new QCheckBox(
+      QString("Keep the streamlines that are in no group (%1)").arg(
+        locale.toString(static_cast<qulonglong>(info.nbUngroupedStreamlines))));
+    m_KeepUngrouped->setChecked(true); // The whole file is loaded by default
+    m_KeepUngrouped->setEnabled(info.nbUngroupedStreamlines > 0);
+    m_KeepUngrouped->setToolTip(
+      "Checked: the streamlines that are in no group are loaded with those of "
+      "the checked groups.\n"
+      "Unchecked: only the streamlines of the checked groups are loaded.");
+    connect(m_KeepUngrouped, &QCheckBox::toggled,
+      this, [this] { UpdateButtons(); });
+    form->addRow(QString(), m_KeepUngrouped);
   }
 
   m_Buttons = new QDialogButtonBox(
@@ -156,15 +159,17 @@ TrxLoadDialog::TrxLoadDialog(const TrxFileInfo& info, QWidget* parent)
 
 void TrxLoadDialog::UpdateButtons()
 {
-  // Nothing would be loaded (or shown) if every group is unchecked
+  // Nothing would be loaded if every group is unchecked and the ungrouped
+  // streamlines are not kept
   m_Buttons->button(QDialogButtonBox::Ok)->setEnabled(
-    m_Groups == nullptr || m_Groups->NbChecked() > 0);
+    m_Groups == nullptr || m_Groups->NbChecked() > 0 || KeepUngrouped());
+}
 
-  // Nothing to keep when all the groups are checked
-  if (m_KeepOthers)
-  {
-    m_KeepOthers->setEnabled(m_Groups->NbChecked() != m_Groups->count());
-  }
+bool TrxLoadDialog::KeepUngrouped() const
+{
+  // Disabled when there is no ungrouped streamline
+  return m_KeepUngrouped && m_KeepUngrouped->isEnabled()
+    && m_KeepUngrouped->isChecked();
 }
 
 TrxLoadChoice TrxLoadDialog::GetChoice() const
@@ -172,12 +177,14 @@ TrxLoadChoice TrxLoadDialog::GetChoice() const
   TrxLoadChoice choice;
   choice.coloring = static_cast<Coloring>(m_Coloring->currentData().toInt());
 
-  // All the groups checked: load the whole file. It's faster and it keeps the
-  // streamlines that are in no group.
-  if (m_Groups && m_Groups->NbChecked() != m_Groups->count())
+  // Everything chosen: load the whole file, it's faster.
+  const bool everything = m_Groups == nullptr
+    || (m_Groups->NbChecked() == m_Groups->count()
+        && (KeepUngrouped() || !m_KeepUngrouped->isEnabled()));
+  if (!everything)
   {
     choice.groups = m_Groups->CheckedNames();
-    choice.keepOtherStreamlines = m_KeepOthers->isChecked();
+    choice.keepUngroupedStreamlines = KeepUngrouped();
   }
   return choice;
 }

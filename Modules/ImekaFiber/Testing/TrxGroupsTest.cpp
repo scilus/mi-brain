@@ -30,7 +30,7 @@ class TrxGroupsTestSuite : public FibersManagerTester
   MITK_TEST(TestSaveOnlyVisibleDataset);
   MITK_TEST(TestPromptInfo);
   MITK_TEST(TestPromptLoadsChosenGroups);
-  MITK_TEST(TestPromptKeepsOtherStreamlines);
+  MITK_TEST(TestPromptKeepsUngroupedStreamlines);
   MITK_TEST(TestPromptCancel);
   MITK_TEST(TestPromptColoring);
   CPPUNIT_TEST_SUITE_END();
@@ -373,6 +373,7 @@ public:
     const std::vector<std::pair<std::string, size_t>> groups =
       { { "A", 3 }, { "B", 2 }, { "C", 1 } };
     CPPUNIT_ASSERT(groups == info.groups);
+    CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(5), info.nbUngroupedStreamlines);
 
     // No group chosen: the whole file, ungrouped streamlines included
     CPPUNIT_ASSERT_EQUAL(10, loaded->GetNumFibers());
@@ -415,16 +416,16 @@ public:
     }
   }
 
-  // With keepOtherStreamlines, the whole file and all its groups are loaded,
-  // but only the chosen groups are shown
-  void TestPromptKeepsOtherStreamlines()
+  // With keepUngroupedStreamlines, the streamlines that are in no group are
+  // loaded with those of the chosen groups
+  void TestPromptKeepsUngroupedStreamlines()
   {
     const auto path = WritePromptTestFile();
     SetTrxLoadPrompt([](const TrxFileInfo&)
     {
       TrxLoadChoice choice;
       choice.groups = std::set<std::string>{ "A", "C" };
-      choice.keepOtherStreamlines = true;
+      choice.keepUngroupedStreamlines = true;
       return std::optional<TrxLoadChoice>(choice);
     });
 
@@ -432,29 +433,10 @@ public:
     CPPUNIT_ASSERT(ReadTrx(path, loaded) > 0);
     std::remove(path.c_str());
 
-    CPPUNIT_ASSERT_EQUAL(10, loaded->GetNumFibers());
-    const Groups expected =
-      { { "A", { 0, 1, 2 } }, { "B", { 2, 5 } }, { "C", { 7 } } };
+    // Only B's streamline 5 is lost (streamline 2 is also in A)
+    CPPUNIT_ASSERT_EQUAL(9, loaded->GetNumFibers());
+    const Groups expected = { { "A", { 0, 1, 2 } }, { "C", { 7 } } };
     CPPUNIT_ASSERT(expected == OriginalGroups(loaded));
-
-    auto node = AddFibersNode(loaded, "Loaded");
-    CPPUNIT_ASSERT(loaded->GetProperty(TrxVisibleGroupsProperty).IsNull());
-
-    std::map<std::string, mitk::DataNode*> children;
-    for (auto child : m_DM->DirectChildrenOf(node))
-    {
-      children[child->GetName()] = child;
-    }
-    CPPUNIT_ASSERT_EQUAL(static_cast<size_t>(3), children.size());
-    CPPUNIT_ASSERT(children["A"]->IsVisible(nullptr));
-    CPPUNIT_ASSERT(!children["B"]->IsVisible(nullptr));
-    CPPUNIT_ASSERT(children["C"]->IsVisible(nullptr));
-    CPPUNIT_ASSERT_EQUAL(4, loaded->GetFibersVisibility().size());
-
-    // Hiding the groups shows the whole tractogram again
-    children["A"]->SetVisibility(false);
-    children["C"]->SetVisibility(false);
-    CPPUNIT_ASSERT_EQUAL(10, loaded->GetFibersVisibility().size());
   }
 
   void TestPromptCancel()

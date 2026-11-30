@@ -14,7 +14,6 @@
 
 #include <mitkLog.h>
 #include <mitkProperties.h>
-#include <mitkStringProperty.h>
 
 #include "FilteredFiberBundle.hpp"
 #include "ScopedProgress.hpp"
@@ -268,15 +267,44 @@ namespace
     return polyData;
   }
 
-  // Keeps only the streamlines of the chosen groups. `groups` becomes the
-  // chosen groups, with indices in the kept streamlines.
+  // Marks the streamlines that are in at least one group
+  std::vector<bool> GroupedStreamlines(
+    const mitk::FilteredFiberBundle::StreamlineGroups& groups,
+    const size_t nbStreamlines)
+  {
+    // ReadGroups dropped the out of range indices
+    std::vector<bool> grouped(nbStreamlines, false);
+    for (const auto& nameAndIndices : groups)
+    {
+      for (const auto idx : nameAndIndices.second)
+      {
+        grouped[idx] = true;
+      }
+    }
+    return grouped;
+  }
+
+  // Keeps only the streamlines of the chosen groups, and those that are in no
+  // group if `keepUngrouped`. `groups` becomes the chosen groups, with
+  // indices in the kept streamlines.
   // Returns the kept streamlines (indices in the file, sorted, without
   // duplicates).
   std::vector<vtkIdType> SelectGroups(
     mitk::FilteredFiberBundle::StreamlineGroups& groups,
     const std::set<std::string>& chosen,
+    const bool keepUngrouped,
     const size_t nbStreamlines)
   {
+    std::vector<vtkIdType> selected;
+    if (keepUngrouped)
+    {
+      const auto grouped = GroupedStreamlines(groups, nbStreamlines);
+      for (size_t i = 0; i < nbStreamlines; ++i)
+      {
+        if (!grouped[i]) { selected.push_back(static_cast<vtkIdType>(i)); }
+      }
+    }
+
     mitk::FilteredFiberBundle::StreamlineGroups kept;
     for (const auto& name : chosen)
     {
@@ -287,7 +315,6 @@ namespace
       }
     }
 
-    std::vector<vtkIdType> selected;
     for (const auto& nameAndIndices : kept)
     {
       selected.insert(selected.end(),
@@ -330,6 +357,9 @@ namespace
       info.groups.emplace_back(
         nameAndIndices.first, nameAndIndices.second.size());
     }
+    const auto grouped = GroupedStreamlines(groups, info.nbStreamlines);
+    info.nbUngroupedStreamlines = static_cast<size_t>(
+      std::count(grouped.begin(), grouped.end(), false));
     return info;
   }
 
@@ -373,19 +403,6 @@ vtkIdType FIBERBUNDLE_EXPORT ReadTrx(
     choice = *answer;
   }
 
-  // Groups to show once loaded, when the whole file is kept
-  std::string visibleGroups;
-  if (choice.groups && choice.keepOtherStreamlines)
-  {
-    for (const auto& name : *choice.groups)
-    {
-      if (groups.count(name) == 0) { continue; }
-      if (!visibleGroups.empty()) { visibleGroups += TrxVisibleGroupsSeparator; }
-      visibleGroups += name;
-    }
-    choice.groups.reset(); // Load the whole file
-  }
-
   vtkSmartPointer<vtkPolyData> polyData;
   if (!choice.groups)
   {
@@ -394,7 +411,8 @@ vtkIdType FIBERBUNDLE_EXPORT ReadTrx(
   else
   {
     const auto selected =
-      SelectGroups(groups, *choice.groups, trxFile.num_streamlines());
+      SelectGroups(groups, *choice.groups, choice.keepUngroupedStreamlines,
+        trxFile.num_streamlines());
     if (selected.empty())
     {
       return 0;
@@ -413,11 +431,6 @@ vtkIdType FIBERBUNDLE_EXPORT ReadTrx(
   {
     fiber->SetProperty(TrxInitialColoringProperty,
       mitk::IntProperty::New(static_cast<int>(choice.coloring)));
-  }
-  if (!visibleGroups.empty())
-  {
-    fiber->SetProperty(TrxVisibleGroupsProperty,
-      mitk::StringProperty::New(visibleGroups));
   }
 
   return polyData->GetNumberOfPoints();
