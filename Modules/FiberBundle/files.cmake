@@ -7,6 +7,8 @@ set(CPP_FILES
   FiberBundle/mitkTrackvis.cpp
   FiberBundle/TrkProperties.cpp
   FiberBundle/Tck.cpp
+  FiberBundle/TrxRead.cpp
+  FiberBundle/TrxWrite.cpp
 )
 
 set(H_FILES
