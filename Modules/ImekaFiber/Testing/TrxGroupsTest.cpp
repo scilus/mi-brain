@@ -453,7 +453,8 @@ public:
     CPPUNIT_ASSERT_EQUAL(0, loaded->GetNumFibers());
   }
 
-  // The coloring chosen in the prompt is applied when the bundle is added
+  // The coloring chosen in the prompt is applied by the reader and kept when
+  // the bundle is added
   void TestPromptColoring()
   {
     const auto path = WritePromptTestFile();
@@ -467,11 +468,10 @@ public:
     auto loaded = mitk::FilteredFiberBundle::New();
     CPPUNIT_ASSERT(ReadTrx(path, loaded) > 0);
     std::remove(path.c_str());
+    CPPUNIT_ASSERT(loaded->IsInEndPointColoring());
 
     AddFibersNode(loaded, "Loaded");
     CPPUNIT_ASSERT(loaded->IsInEndPointColoring());
-    CPPUNIT_ASSERT(
-      loaded->GetProperty(TrxInitialColoringProperty).IsNull());
   }
 };
 

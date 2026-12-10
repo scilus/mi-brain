@@ -30,13 +30,13 @@ MI-Brain has the exact same requirements as ``MITK 2026.06``.
 Put the three repositories next to each other, for example in `~/my_mibrain_env`:
 
 ```sh
-mkdir -p ~/ && cd ~/my_mibrain_env
-git clone https://github.com/MITK/MITK # MITK (v2026.06)
+mkdir -p ~/my_mibrain_env && cd ~/my_mibrain_env
+git clone https://github.com/MITK/MITK # v2026.06
 git clone https://github.com/imeka/mi-brain
-git clone https://github.com/tee-ar-ex/trx-cpp # trx-cpp
+git clone https://github.com/tee-ar-ex/trx-cpp
+cd MITK
+git checkout v2026.06
 ```
-
-**Make sure MITK is at `v2026.06`**
 
 ---
 
@@ -152,6 +152,5 @@ ninja package
 | Hundreds of `non-portable path to file … specified path differs in case` errors (macOS) | CMake was run once from `/users/...` and once from `/Users/...`. In both `CMakeCache.txt` files, replace `/users/<you>` with `/Users/<you>`, then rerun `cmake .` in the superbuild folder and in `MITK-build`. |
 | Packaging log shows `ERROR: Cannot resolve rpath "@rpath/QtSerialPort…"`, `libmimerapi.dylib`, or `… .provisioning: is not an object file` | Harmless messages from `macdeployqt`. The `codesign verification error` lines are fixed too: MITK re-signs both apps at the end of packaging. |
 | CMake can't find Qt | Pass `-D Qt6_DIR=<Qt install>/lib/cmake/Qt6`. |
-| macOS package has both `MI-Brain.app` and `MitkMI-Brain.app`; the installed MI-Brain won't start | Apply the MITK patch from step 2, then run `ninja package` again. |
 | `ninja package` seems stuck on macOS | Usually `macdeployqt` is still working. Check with `ps aux \| grep otool`: new `otool` processes mean it is making progress. |
 | App starts with no MI-Brain views | Check that `bin/MI-Brain.provisioning` exists and that you launched the app from `bin/`. |

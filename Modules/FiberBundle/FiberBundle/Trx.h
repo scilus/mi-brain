@@ -60,19 +60,14 @@ struct TrxLoadCancelled : std::runtime_error
   TrxLoadCancelled() : std::runtime_error("Loading cancelled by the user.") {}
 };
 
-// IntProperty set on the fiber bundle by ReadTrx: the coloring chosen in the
-// load prompt (a FilteredFiberBundle::Coloring). Applied and removed by
-// FibersManager::FibersAdded once the bundle has a node.
-constexpr const char* TrxInitialColoringProperty = "trx.InitialColoring";
-
 // Reads a .trx file (zipped or not) into `fiber`. Positions are converted
 // from TRX RAS+ mm to MITK world (LPS mm) and the TRX groups are stored as
 // the streamline groups of the fiber bundle. Other TRX data (dpv, dps, dpg,
 // header affine) are not loaded. Drives the MITK progress bar.
 // If a load prompt is set, it is called once the file is opened; only the
 // streamlines of the chosen groups are then loaded (plus the ungrouped ones
-// if keepUngroupedStreamlines is set), and the chosen coloring is stored in
-// the TrxInitialColoringProperty of `fiber`.
+// if keepUngroupedStreamlines is set), and the chosen coloring is applied
+// to `fiber`.
 // Returns the number of points read (0 for an empty file or an empty
 // selection, in which case `fiber` is left untouched). Throws if trx-cpp
 // can't load the file, and TrxLoadCancelled if the user cancels.

@@ -96,8 +96,8 @@ Entry point: `mitk::FiberBundleTrxReader::DoRead()`
    directory trx-cpp extracts zipped files into), then
    `fiber->SetFiberPolyData(polyData)` stores the data (it deep-copies, so
    closing first is safe) and `fiber->SetStreamlineGroups(groups)` stores the
-   groups. When a prompt is registered, the chosen coloring is stored in the
-   `trx.InitialColoring` property of the fiber bundle (§9).
+   groups. When a prompt is registered, the chosen coloring is applied to the
+   fiber bundle (§9).
 
 ## 3. How writing works
 
@@ -149,7 +149,7 @@ real reference geometry (`VOXEL_TO_RASMM`, `DIMENSIONS`) on read or write.
 
 | File | Role |
 |---|---|
-| `Modules/FiberBundle/FiberBundle/Trx.h` | Declares `ReadTrx()` and `WriteTrx()` (exported with `FiberBundle_EXPORT`), and the load prompt API: `TrxFileInfo`, `TrxLoadChoice`, `TrxLoadPrompt`, `SetTrxLoadPrompt()`, `TrxLoadCancelled`, `TrxInitialColoringProperty` (§9). Only VTK/std/MITK types in the interface, so trx-cpp stays private. |
+| `Modules/FiberBundle/FiberBundle/Trx.h` | Declares `ReadTrx()` and `WriteTrx()` (exported with `FiberBundle_EXPORT`), and the load prompt API: `TrxFileInfo`, `TrxLoadChoice`, `TrxLoadPrompt`, `SetTrxLoadPrompt()`, `TrxLoadCancelled` (§9). Only VTK/std/MITK types in the interface, so trx-cpp stays private. |
 | `Modules/FiberBundle/FiberBundle/TrxRead.cpp` | TRX → `vtkPolyData` conversion, groups and load prompt: `ReadTrx()`, `SetTrxLoadPrompt()` (see §2 and §9). |
 | `Modules/FiberBundle/FiberBundle/TrxWrite.cpp` | `vtkPolyData` → TRX conversion and groups: `WriteTrx()` (see §3). |
 | `Modules/DiffusionIO/mitkFiberBundleTrxReader.h/.cpp` | `mitk::FiberBundleTrxReader`, an `AbstractFileReader` registered for the TRX mime type. |
@@ -266,19 +266,13 @@ absolute paths and makes the build reproducible on other machines/CI. It is
 ## 7. Known issues / next steps
 
 - **Service ranking `-5`**: fine while the TRX reader is the only one for `.trx`,
-  but it would lose against any other reader of the same extension.
+  but it would lose against any other reader of the same extension. [Possible future issue]
 - **Reference geometry**: `VOXEL_TO_RASMM`/`DIMENSIONS` are ignored on read and
   set to identity/`{1,1,1}` on write. Writing a bundle loaded from `.trk` or
   `.trx` loses its original reference space.
 - **Groups**: imported and exported (see §8). Not saved in scenes.
-- **Shuffle with ROIs (not verified, not TRX specific)**: ROI results are only
-  recomputed when the ROI changes (`Result::IsUpToDate` compares the ROI
-  `MTime`), not when `Shuffle()` reorders the streamlines, so ROI selections
-  may be stale after a shuffle.
 - **dpp / dps / dpg**: not imported or exported.
 - **Load dialog**: see the limits in §9 (cancel message, dialog on reload).
-- **Build portability**: see §5 and `PLAN.md` (superbuild integration, libzip as
-  an external project, Eigen path not tied to `ITK-5.4`).
 - **Validation**: compare point coordinates of the same tractogram loaded as
   `.trk`, `.tck` and `.trx` (e.g. converted with scilpy
   `scil_tractogram_convert.py`), and do a `.trx` → MI-Brain → `.trx` round trip.
@@ -434,9 +428,7 @@ QmitkIOUtil::Load (GUI thread)
           ├ LoadPrompt()(TrxFileInfo)  ───────►  TrxLoadDialog (eager plugin)
           │                            ◄───────  TrxLoadChoice / std::nullopt
           ├ TrxToPolyData or TrxSubsetToPolyData
-          └ fiber property "trx.InitialColoring" = choice.coloring
-DataStorage::Add → FibersManager::FibersAdded
-  └ node "ColorType" = trx.InitialColoring  (same callback as the color menu)
+          └ choice.coloring applied to the fiber bundle
 ```
 
 - `SetTrxLoadPrompt(TrxLoadPrompt)` (`Trx.h`) stores a
@@ -445,7 +437,7 @@ DataStorage::Add → FibersManager::FibersAdded
   that runs `TrxLoadDialog`; `stop()` removes it. Outside the GUI thread the
   lambda returns the default choice (whole file) instead of showing a dialog.
 - Without a registered prompt (tests, command line), `ReadTrx` loads the whole
-  file and does not set `trx.InitialColoring`, exactly as before.
+  file with the default (orientation) coloring, exactly as before.
 - The prompt is called **after** `trx::load_any`, so the file is opened only
   once: the header facts and group sizes come from the already mapped file.
   For a zipped `.trx`, the extraction (done by `load_any`) happens before the
@@ -465,11 +457,12 @@ DataStorage::Add → FibersManager::FibersAdded
 - **Cancel**: the prompt returns `std::nullopt` and `ReadTrx` throws
   `TrxLoadCancelled` (the destructor of the `AnyTrxFile` removes the temporary
   directory of zipped files).
-- **Coloring**: the reader has no `DataNode`, so the choice is stored as the
-  `trx.InitialColoring` IntProperty of the fiber bundle.
-  `FibersManager::FibersAdded()` reads it, removes it, and sets the node's
-  `"ColorType"` property, which applies the coloring through
-  `FibersColors::SetFibersActions`' callback.
+- **Coloring**: `ReadTrx` applies the chosen coloring to the fiber bundle
+  itself (`ColorCodingByEndPoints()` / `ColorFibersByCurvature()`; orientation
+  is the default, computed on first use). The offered colorings don't need a
+  `DataNode` nor the anatomy, so nothing TRX-specific is left in
+  `FibersManager`: the bundle arrives already colored, like a `.vtk` file
+  with `FIBER_COLORS`.
 
 ### Tests
 

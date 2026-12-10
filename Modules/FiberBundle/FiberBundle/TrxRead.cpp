@@ -13,7 +13,6 @@
 #include <vector>
 
 #include <mitkLog.h>
-#include <mitkProperties.h>
 
 #include "FilteredFiberBundle.hpp"
 #include "ScopedProgress.hpp"
@@ -427,10 +426,18 @@ vtkIdType FIBERBUNDLE_EXPORT ReadTrx(
 
   fiber->SetFiberPolyData(polyData);
   fiber->SetStreamlineGroups(groups);
-  if (LoadPrompt())
+  // Coloring chosen in the load prompt. Orientation is the default coloring,
+  // computed on first use, so there is nothing to do for it.
+  switch (choice.coloring)
   {
-    fiber->SetProperty(TrxInitialColoringProperty,
-      mitk::IntProperty::New(static_cast<int>(choice.coloring)));
+  case mitk::FilteredFiberBundle::EndPoint:
+    fiber->ColorCodingByEndPoints();
+    break;
+  case mitk::FilteredFiberBundle::Curvature:
+    fiber->ColorFibersByCurvature();
+    break;
+  default:
+    break;
   }
 
   return polyData->GetNumberOfPoints();
